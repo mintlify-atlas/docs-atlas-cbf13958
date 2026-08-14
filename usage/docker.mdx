@@ -1,0 +1,77 @@
+---
+title: "Run Holehe in Docker for Isolated Execution"
+sidebarTitle: "Docker"
+description: "Build and run Holehe inside a Docker container using the official Dockerfile. Ideal for isolated environments and CI pipelines."
+---
+
+Holehe ships a Dockerfile based on `python:3.11-slim-bullseye`. Running Holehe in Docker ensures a clean, isolated environment without touching your system Python installation or any globally installed packages. This is especially useful on shared machines, in CI pipelines, or whenever you want a reproducible, dependency-isolated OSINT environment.
+
+## Build the image
+
+From the root of the cloned holehe repository, build the Docker image with:
+
+```bash
+docker build . -t my-holehe-image
+```
+
+During the build, Docker copies the entire repository into `/opt/holehe` inside the image, sets that as the working directory, and runs `python3 setup.py install` to install holehe and all its dependencies into the container's Python environment. The resulting image contains a fully self-contained holehe installation with the `holehe` CLI entry point available on `PATH`.
+
+## Run a lookup
+
+<Steps>
+  <Step title="Basic lookup">
+    Run a standard email check against all 120+ modules:
+
+    ```bash
+    docker run my-holehe-image holehe target@example.com
+    ```
+
+    All results are printed to stdout and the container exits when the scan completes.
+  </Step>
+
+  <Step title="With CLI flags">
+    Any flag supported by the `holehe` CLI works inside Docker. For example, to show only registered accounts:
+
+    ```bash
+    docker run my-holehe-image holehe target@example.com --only-used
+    ```
+
+    You can combine flags exactly as you would in a local installation (e.g., `--no-color`, `-NP`, `-T 20`).
+  </Step>
+
+  <Step title="Export CSV with a volume mount">
+    The `-C` flag writes the CSV to the **current working directory inside the container** (`/opt/holehe`). To access that file from your host, mount a host directory into the container:
+
+    ```bash
+    docker run -v $(pwd)/results:/opt/holehe my-holehe-image holehe target@example.com -C
+    ```
+
+    This mounts `./results` on the host to `/opt/holehe` inside the container. The CSV file (`holehe_<timestamp>_<email>_results.csv`) will appear in your local `results/` directory when the scan finishes.
+  </Step>
+</Steps>
+
+## Dockerfile
+
+The complete Dockerfile shipped with holehe is intentionally minimal:
+
+```dockerfile
+FROM python:3.11-slim-bullseye
+COPY . /opt/holehe
+WORKDIR /opt/holehe
+RUN python3 setup.py install
+```
+
+| Instruction        | Effect                                                                                  |
+|--------------------|-----------------------------------------------------------------------------------------|
+| `FROM`             | Starts from the official slim Python 3.11 image on Debian Bullseye.                    |
+| `COPY . /opt/holehe` | Copies the full repository (source code, modules, setup files) into the image.        |
+| `WORKDIR`          | Sets `/opt/holehe` as the default working directory for all subsequent commands and runtime invocations. |
+| `RUN python3 setup.py install` | Installs holehe and all its Python dependencies (`httpx`, `trio`, `tqdm`, `termcolor`, `beautifulsoup4`, etc.) into the container. |
+
+<Tip>
+  Docker is well-suited to CI/CD pipelines for automated OSINT checks. You can add a `docker run` step to any pipeline workflow, pass the target email as an environment variable, and store the CSV output as a build artifact — all without installing anything on the CI runner beyond Docker itself.
+</Tip>
+
+<Warning>
+  CSV output written inside the container is lost when the container exits unless you mount a host volume. Always use `-v $(pwd)/results:/opt/holehe` (or an equivalent volume flag) when running `holehe ... -C` in Docker, or the generated CSV file will be inaccessible from the host after the container stops.
+</Warning>

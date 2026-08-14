@@ -1,0 +1,105 @@
+---
+title: "Holehe Module System — Architecture and Categories"
+sidebarTitle: "Overview"
+description: "Holehe's 120+ site checks are organized as independent async modules grouped by category. Learn how modules are loaded and structured."
+---
+
+Holehe's check coverage is implemented as a collection of async Python modules, each targeting one website. Every module lives under `holehe/modules/` and is grouped into a category subdirectory that reflects the type of service it checks. At runtime, all modules are discovered and loaded automatically — no manual registration is required.
+
+## Directory structure
+
+The `holehe/modules/` tree is organized into 23 category directories. Each directory contains an `__init__.py` and one Python file per supported site.
+
+```
+holehe/modules/
+├── cms/
+├── company/
+├── crm/
+├── crowfunding/
+├── forum/
+├── jobs/
+├── learning/
+├── mails/
+├── medias/
+├── medical/
+├── music/
+├── osint/
+├── payment/
+├── porn/
+├── productivity/
+├── products/
+├── programing/
+├── real_estate/
+├── shopping/
+├── social_media/
+├── software/
+├── sport/
+└── transport/
+```
+
+Each file is named after the target site (e.g., `snapchat.py`) and exports a single async coroutine of the same name (e.g., `snapchat`).
+
+## Module auto-discovery
+
+Holehe uses `import_submodules` from `holehe.core` to recursively walk the `holehe.modules` package with `pkgutil.walk_packages`. Every sub-package at depth greater than three levels (i.e., `holehe.modules.<category>.<site>`) is loaded and its top-level coroutine is extracted by `get_functions`. This means adding a new module file to any category directory is sufficient — no import lists or registries need updating.
+
+```python
+from holehe.core import import_submodules, get_functions
+
+modules = import_submodules("holehe.modules")
+websites = get_functions(modules)
+print(f"Loaded {len(websites)} modules")
+```
+
+<Note>
+`get_functions` filters out modules at depth ≤ 3 (e.g., the category `__init__` files) so only leaf-level site modules are returned as callables.
+</Note>
+
+## Check methods
+
+Every module declares the HTTP strategy it uses via its `method` field. Holehe supports three strategies:
+
+- **`register`** — Submits the email to the site's sign-up form or account-creation API endpoint and inspects the response for an "already taken" error. Because registration flows are publicly accessible and never send the target a notification, this is the most common method.
+
+- **`login`** — Submits the email (with a dummy password or similar payload) to the site's login endpoint. The response often distinguishes between "account not found" and "wrong password", allowing Holehe to infer account existence without triggering a password-reset email.
+
+- **`password recovery`** — Triggers the site's forgot-password flow. In addition to detecting whether the account exists, some services return a partially masked recovery email address or phone number (e.g., `ex****e@gmail.com` or `0*******78`) which Holehe captures in the `emailrecovery` and `phoneNumber` output fields.
+
+## Rate limiting
+
+Some sites aggressively throttle automated requests. Modules that are known to hit rate limits quickly set `frequent_rate_limit = True` in their source. When a module is rate-limited during a run, it sets `rateLimit: true` in its output dict and `exists: false` — meaning a `[x]` result does **not** indicate the email is absent.
+
+<Note>
+Use the `-NP` / `--no-password-recovery` flag to skip the password-recovery modules (`adobe`, `mail_ru`, `odnoklassniki`, `samsung`). This is useful when you want faster results or want to avoid flows that are more prone to triggering alerts.
+</Note>
+
+<Tip>
+If you are seeing many `[x]` (rate-limited) results, try changing your IP address or using a proxy. The rate limit is per-IP, not per-email.
+</Tip>
+
+## Categories
+
+The 23 category directories are grouped by the type of service they cover. Below are the major categories and some of the sites each one includes.
+
+<CardGroup cols={3}>
+  <Card title="Social Media" icon="users">
+    Checks platforms like Instagram, Twitter, Snapchat, Tumblr, Pinterest, Discord, and more.
+  </Card>
+  <Card title="Email Providers" icon="envelope">
+    Covers major mail services including Google (Gmail), Yahoo, ProtonMail, Laposte, and Mail.ru.
+  </Card>
+  <Card title="CRM Platforms" icon="building">
+    Includes HubSpot, Pipedrive, Zoho, Insightly, amoCRM, Axonaut, Nimble, and NoCRM.
+  </Card>
+  <Card title="Programming" icon="code">
+    Targets developer platforms such as GitHub, CodePen, Replit, Codecademy, DevRant, and TeamTreehouse.
+  </Card>
+  <Card title="Shopping" icon="cart-shopping">
+    Covers e-commerce sites including Amazon, eBay, Deliveroo, Domino's FR, Garmin, and Vivino.
+  </Card>
+  <Card title="Forums" icon="comments">
+    Checks community forums like MyBB, Kodi TV, CodeIgniter, Blitzortung, Cracked.to, and Demon Forums.
+  </Card>
+</CardGroup>
+
+For the complete list of all 120+ supported modules including their domain, method, and rate-limit status, see the [Module List](/reference/module-list).

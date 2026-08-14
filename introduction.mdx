@@ -1,0 +1,79 @@
+---
+title: "Holehe: OSINT Email to Registered Accounts"
+sidebarTitle: "Introduction"
+description: "Holehe is an open-source OSINT tool that discovers which of 120+ services have an account tied to an email, without alerting the target."
+---
+
+Holehe is an open-source OSINT (Open-Source Intelligence) tool that efficiently determines whether an email address is registered across more than 120 online services — all without ever sending a notification to the target inbox. Rather than attempting to log in directly, Holehe probes each platform's registration and password-recovery flows: it checks whether the service rejects a sign-up attempt because the address is already taken, or whether the "forgot password" page acknowledges that an account exists. This passive approach makes Holehe a powerful, low-noise resource for investigators, security researchers, and digital forensics professionals who need to map an email address to online accounts quickly and reliably.
+
+## Key Capabilities
+
+<CardGroup cols={2}>
+  <Card icon="globe" title="120+ Modules">
+    Covers more than 120 popular websites and platforms — from social media giants like Instagram and Twitter to developer tools, e-commerce sites, and niche communities.
+  </Card>
+  <Card icon="eye-slash" title="Silent Checks">
+    Uses registration and password-recovery endpoints so the target email address is never directly notified. The investigation remains invisible to the account holder.
+  </Card>
+  <Card icon="bolt" title="Async & Fast">
+    Built on Python's `trio` async framework and `httpx`, Holehe fires all module requests concurrently, checking 120+ sites in seconds rather than minutes.
+  </Card>
+  <Card icon="code" title="CLI + Python API">
+    Works out of the box as a command-line tool and exposes a clean async Python API so you can embed lookups directly into your own scripts, pipelines, or applications.
+  </Card>
+</CardGroup>
+
+## How Holehe works
+
+Every Holehe module targets one specific website and uses one of three check strategies:
+
+- **Register** — The module POSTs the target email to the site's signup endpoint. If the service responds that the address is already in use, Holehe marks the account as existing. No real account is created, and no confirmation email is sent to the target.
+- **Login** — The module submits the email to the site's login form and inspects the response. Services that distinguish between "email not found" and "wrong password" errors reveal account existence through this path.
+- **Password recovery** — The module calls the site's "forgot password" flow and reads the response to determine whether the email is associated with an existing account. Some services also return partially masked recovery contact details (a secondary email or phone number) in their response, which Holehe captures.
+
+## Output data
+
+Each module appends a result dictionary to the shared output list. Here is the standard JSON-equivalent format:
+
+```json
+{
+  "name": "example",
+  "domain": "example.com",
+  "rateLimit": false,
+  "exists": true,
+  "emailrecovery": "ex****e@gmail.com",
+  "phoneNumber": "0*******78",
+  "others": null
+}
+```
+
+| Field | Description |
+|---|---|
+| `name` | The internal module name identifying the service. |
+| `domain` | The public domain of the service that was checked. |
+| `rateLimit` | `true` if the service throttled the request; results may be unreliable. |
+| `exists` | `true` if an account was found for the queried email address. |
+| `emailrecovery` | A partially obfuscated recovery email returned by the service, if available. |
+| `phoneNumber` | A partially obfuscated recovery phone number returned by the service, if available. |
+| `others` | Any additional data the module was able to extract (e.g. full name, creation date), or `null`. |
+
+<Note>
+  Holehe is built for educational and legitimate OSINT purposes only. Ensure you have authorization before investigating any email.
+</Note>
+
+## Explore the docs
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Install Holehe via PyPI, GitHub, or Docker and get up and running in minutes.
+  </Card>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Run your first email lookup from the CLI or embed Holehe in a Python script.
+  </Card>
+  <Card title="CLI Reference" icon="terminal" href="/usage/cli">
+    Explore all available command-line flags and options.
+  </Card>
+  <Card title="Python API" icon="code" href="/usage/python-api">
+    Use Holehe's async module API to integrate lookups into your own tools.
+  </Card>
+</CardGroup>

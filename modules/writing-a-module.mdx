@@ -1,0 +1,179 @@
+---
+title: "Write a Custom Holehe Module for Any Website"
+sidebarTitle: "Write a Module"
+description: "Add support for a new website in Holehe by implementing the standard async module interface. Covers request patterns, output schema, and registration."
+---
+
+Holehe modules are async Python coroutines that follow a standard interface. Each module checks whether an email is registered on one website by making HTTP requests and appending a result dict to the shared `out` list. Because all modules run concurrently inside a `trio` nursery, they must be non-blocking and must never close the shared HTTP client.
+
+## Module interface
+
+Every module is a single `async def` coroutine with the following signature:
+
+```python
+async def site_name(email: str, client: httpx.AsyncClient, out: list) -> None:
+    ...
+```
+
+<ParamField path="email" type="string" required>
+  The email address to check. Passed in by the Holehe core runner — do not sanitize or reformat it inside the module.
+</ParamField>
+
+<ParamField path="client" type="httpx.AsyncClient" required>
+  A shared async HTTP client created and managed by the Holehe core. Make all requests through this client. Do **not** close it inside the module — it is reused across every concurrent module.
+</ParamField>
+
+<ParamField path="out" type="list" required>
+  The shared results list. Your module must append exactly one dict to this list before returning. Appending zero or more than one dict will break result aggregation.
+</ParamField>
+
+## Required output fields
+
+Each dict appended to `out` must contain the following keys:
+
+<ParamField body="name" type="string" required>
+  The module identifier. Must match the coroutine's function name exactly (e.g., `"snapchat"`).
+</ParamField>
+
+<ParamField body="domain" type="string" required>
+  The website's primary domain (e.g., `"snapchat.com"`). Used in CLI output and CSV exports.
+</ParamField>
+
+<ParamField body="method" type="string" required>
+  The check strategy used by this module. One of `"register"`, `"login"`, or `"password recovery"`.
+</ParamField>
+
+<ParamField body="frequent_rate_limit" type="boolean" required>
+  Set to `True` if the site is known to throttle automated requests aggressively. This value is static per module — it reflects the site's general behaviour, not the outcome of the current request.
+</ParamField>
+
+<ParamField body="rateLimit" type="boolean" required>
+  Set to `True` when this specific request was rate-limited or an unexpected response was received that prevented a definitive answer. When `True`, `exists` should be `False`.
+</ParamField>
+
+<ParamField body="exists" type="boolean" required>
+  Set to `True` if an account for the given email was found on the site. Set to `False` if no account exists **or** if the request was rate-limited.
+</ParamField>
+
+<ParamField body="emailrecovery" type="string | null">
+  A masked recovery email returned by the service's password-recovery flow (e.g., `"ex****e@gmail.com"`), or `null` if not available.
+</ParamField>
+
+<ParamField body="phoneNumber" type="string | null">
+  A masked recovery phone number returned by the service (e.g., `"0*******78"`), or `null` if not available.
+</ParamField>
+
+<ParamField body="others" type="dict | null">
+  Any additional service-specific metadata such as a full name or account creation date, or `null` if there is nothing extra to report.
+</ParamField>
+
+## Example: register method
+
+The register method is the most common pattern. The module posts the email to the site's sign-up endpoint and checks whether the response indicates the address is already taken. Below is a minimal, annotated example:
+
+```python
+from holehe.core import *
+from holehe.localuseragent import ua
+
+async def examplesite(email, client, out):
+    name = "examplesite"
+    domain = "example.com"
+    method = "register"
+    frequent_rate_limit = False
+
+    data = {"email": email}
+    response = await client.post(
+        "https://example.com/api/register/check",
+        json=data
+    )
+    try:
+        body = response.json()
+        exists = body.get("emailTaken", False)
+        out.append({
+            "name": name,
+            "domain": domain,
+            "method": method,
+            "frequent_rate_limit": frequent_rate_limit,
+            "rateLimit": False,
+            "exists": exists,
+            "emailrecovery": None,
+            "phoneNumber": None,
+            "others": None
+        })
+    except Exception:
+        out.append({
+            "name": name,
+            "domain": domain,
+            "method": method,
+            "frequent_rate_limit": frequent_rate_limit,
+            "rateLimit": True,
+            "exists": False,
+            "emailrecovery": None,
+            "phoneNumber": None,
+            "others": None
+        })
+```
+
+The `try/except` block is the standard guard for rate-limit and parse errors. Any response that cannot be parsed as expected falls through to the `except` branch, which sets `rateLimit: True` and `exists: False` so the runner can mark the result as `[x]` rather than crashing.
+
+## Using random user agents
+
+Many sites block requests with missing or bot-like `User-Agent` headers. The `holehe.localuseragent` module provides a `ua` dict containing lists of real browser user-agent strings under `ua["browsers"]["chrome"]` and `ua["browsers"]["firefox"]`. Picking one at random for each request reduces the chance of fingerprinting.
+
+```python
+import random
+from holehe.localuseragent import ua
+
+headers = {
+    "User-Agent": random.choice(ua["browsers"]["chrome"])
+}
+```
+
+Both `chrome` and `firefox` lists are available. Real modules like `instagram.py` use Chrome while `snapchat.py` and `google.py` use Firefox — choose whichever looks more natural for the target site.
+
+## Placing your module
+
+<Steps>
+  <Step title="Choose a category directory">
+    Identify the most relevant category under `holehe/modules/` (e.g., `social_media`, `shopping`, `mails`). If no existing category fits, create a new subdirectory.
+  </Step>
+  <Step title="Create the module file">
+    Add your file at `holehe/modules/<category>/yoursite.py`. The file name must be the snake_case name of the site and must match the coroutine name inside it.
+
+    ```
+    holehe/modules/social_media/yoursite.py
+    ```
+  </Step>
+  <Step title="Add __init__.py if needed">
+    If you created a brand-new category directory, add an empty `__init__.py` to make it a Python package:
+
+    ```bash
+    touch holehe/modules/newcategory/__init__.py
+    ```
+  </Step>
+  <Step title="Verify auto-discovery">
+    Run Holehe against a test email. Because `import_submodules("holehe.modules")` uses `pkgutil.walk_packages` to load all packages recursively, your module will be picked up automatically — no import statements or registry entries need updating.
+
+    ```bash
+    holehe test@example.com
+    ```
+  </Step>
+</Steps>
+
+## Naming conventions
+
+Consistent naming is required for auto-discovery and output parsing to work correctly:
+
+- **Function name**: snake_case version of the site name (e.g., `my_site`).
+- **File name**: identical to the function name with a `.py` extension (e.g., `my_site.py`).
+- **`name` field in output**: identical to the function name (e.g., `"my_site"`).
+
+The `get_functions` helper in `holehe.core` extracts the callable from each loaded module using `module.__name__.split(".")[-1]` as the key — so the file name, function name, and `name` output field must all match.
+
+<Tip>
+Before writing a new module from scratch, read through an existing one for the target method. `holehe/modules/social_media/snapchat.py` is a clean example of the `login` method with XSRF token handling, while `holehe/modules/social_media/twitter.py` shows the simplest possible `register` pattern using a single GET request.
+</Tip>
+
+<Warning>
+The `client` argument is a single `httpx.AsyncClient` instance shared across every module running concurrently. Never call `await client.aclose()` inside a module — doing so will close the client mid-run and cause all other in-flight modules to fail with a connection error. The core runner calls `await client.aclose()` after all modules have completed.
+</Warning>

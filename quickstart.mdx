@@ -1,47 +1,114 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Started with Holehe in 5 Minutes"
+sidebarTitle: "Quickstart"
+description: "Run your first Holehe email lookup from the CLI or embed it in a Python script using the async module API."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
+After installing Holehe, you can check any email address from the command line or use the Python library API to integrate lookups into your own scripts and tools. The CLI is the fastest way to get a result, while the Python API gives you full programmatic control over which modules run, how results are processed, and how the async client is managed.
 
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
-
-## Prerequisites
-
-Before you begin, you must have:
-
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
-
-## Get started
+## CLI quickstart
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
+  <Step title="Install Holehe">
+    If you haven't already, install Holehe from PyPI:
 
     ```bash
-    npm install your-package
+    pip3 install holehe
     ```
   </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+  <Step title="Run a lookup">
+    Pass the target email address as the only required argument:
 
     ```bash
-    your-cli init
+    holehe target@example.com
     ```
+
+    Holehe will immediately begin querying all 120+ modules concurrently and display a live progress bar.
   </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+  <Step title="Interpret the output">
+    Results are colour-coded in the terminal for quick scanning:
+
+    - **Green `[+]`** — An account was found for this email on the listed service. Any recovered email or phone hints are shown inline.
+    - **Magenta `[-]`** — No account was found for this email on the listed service.
+    - **Yellow `[x]`** — The service rate-limited the request; the result is inconclusive. Try again later or change your IP.
+    - **Red `[!]`** — An unexpected error occurred while querying the service.
+  </Step>
+  <Step title="Save results to CSV">
+    Append the `-C` flag to export all results to a timestamped CSV file in the current directory:
 
     ```bash
-    your-cli start
+    holehe target@example.com -C
     ```
+
+    The output file is named in the format `holehe_<timestamp>_<email>_results.csv`.
   </Step>
 </Steps>
 
-<Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
+## Python API quickstart
 
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
+You can call any individual Holehe module directly from your own Python code. Each module is an `async` function that accepts an email string, an `httpx.AsyncClient`, and an output list. Results are appended to the list in-place.
+
+```python
+import trio
+import httpx
+
+from holehe.modules.social_media.snapchat import snapchat
+
+async def main():
+    email = "test@gmail.com"
+    out = []
+    client = httpx.AsyncClient()
+
+    await snapchat(email, client, out)
+
+    print(out)
+    await client.aclose()
+
+trio.run(main)
+```
+
+- `out` is a plain Python list that each module populates with one result dictionary (see [Output data](/introduction#output-data) for the full field reference).
+- `client` is a shared `httpx.AsyncClient` instance. It must be explicitly closed with `await client.aclose()` after all modules have finished to release underlying network connections.
+- `trio.run(main)` is the entry point that runs the `async` function using the `trio` event loop.
+
+## Running multiple modules
+
+To run every module simultaneously — mirroring what the CLI does — use the `import_submodules` and `get_functions` helpers from `holehe.core` together with a `trio` nursery:
+
+```python
+import trio
+import httpx
+from holehe.core import import_submodules, get_functions, launch_module
+
+async def main():
+    email = "target@example.com"
+    modules = import_submodules("holehe.modules")
+    websites = get_functions(modules)
+    client = httpx.AsyncClient(timeout=10)
+    out = []
+
+    async with trio.open_nursery() as nursery:
+        for website in websites:
+            nursery.start_soon(launch_module, website, email, client, out)
+
+    await client.aclose()
+    for result in sorted(out, key=lambda x: x["name"]):
+        if result["exists"]:
+            print(f"[+] {result['domain']}")
+
+trio.run(main)
+```
+
+- `import_submodules("holehe.modules")` dynamically loads every module package under `holehe/modules/`.
+- `get_functions(modules)` extracts the callable async function from each module and returns them as a list.
+- `launch_module` wraps each module call in error handling so that a single failing module does not abort the entire run.
+- `trio.open_nursery()` spawns all module coroutines concurrently; the block exits only once every task has completed.
+- The final loop filters for `exists == True` and prints a clean list of matched domains.
+
+<Tip>
+  See [CLI Reference](/usage/cli) for all available command-line flags (such as `--only-used`, `--no-color`, `--timeout`, and more) and [Python API](/usage/python-api) for the complete async API documentation.
 </Tip>
+
+<Note>
+  Visit [Module List](/reference/module-list) for the full list of supported sites, their domains, check methods (register / login / password recovery), and rate-limit indicators.
+</Note>

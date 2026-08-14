@@ -1,0 +1,102 @@
+---
+title: "Understanding Holehe Output and CSV Export"
+sidebarTitle: "Output Format"
+description: "Holehe returns structured dicts per module. Learn every field, the CLI color codes, and how to export results to CSV for further analysis."
+---
+
+Every Holehe module appends a result dictionary to the shared output list. The CLI renders these dictionaries as color-coded lines in the terminal, and the `-C` flag exports the full collection to a CSV file for further analysis. Understanding the structure of each result dictionary is essential whether you are using the CLI, reading raw Python output, or parsing CSV exports in downstream tooling.
+
+## Result dictionary
+
+Each module appends exactly one dictionary with the following shape:
+
+```json
+{
+  "name": "twitter",
+  "domain": "twitter.com",
+  "method": "register",
+  "frequent_rate_limit": false,
+  "rateLimit": false,
+  "exists": true,
+  "emailrecovery": "ex****e@gmail.com",
+  "phoneNumber": "0*******78",
+  "others": null
+}
+```
+
+<ResponseField name="name" type="string" required>
+  The module identifier. This matches the Python module filename (e.g., `twitter` for `holehe/modules/social_media/twitter.py`). Results are sorted alphabetically by this field before being displayed in the CLI.
+</ResponseField>
+
+<ResponseField name="domain" type="string" required>
+  The website domain associated with the module (e.g., `twitter.com`). This is the value displayed in the CLI output lines.
+</ResponseField>
+
+<ResponseField name="method" type="string" required>
+  The technique the module uses to determine whether an account exists. Possible values:
+
+  - `register` — Submits the email to a registration form and checks whether the service rejects it as already taken.
+  - `login` — Submits the email to a login form and infers account existence from the error message returned.
+  - `password recovery` — Triggers the password-reset flow and reads the service's response to determine account presence. Modules using this method are skipped when `--no-password-recovery` / `-NP` is passed.
+</ResponseField>
+
+<ResponseField name="frequent_rate_limit" type="boolean" required>
+  A static flag set by the module author indicating whether this particular service is known to rate-limit requests frequently under normal conditions. A value of `true` means you should expect occasional `[x]` results from this module even on a clean IP.
+</ResponseField>
+
+<ResponseField name="rateLimit" type="boolean" required>
+  Set to `true` by the module at runtime when the current request was rate-limited by the service. When `true`, the `exists` field is always `false` and the result should not be interpreted as a negative match.
+</ResponseField>
+
+<ResponseField name="exists" type="boolean" required>
+  `true` if an account is registered for the target email on this service. `false` otherwise. This field is also `false` whenever `rateLimit` is `true` or an error occurred — always check `rateLimit` and `error` first before treating a `false` value as a definitive negative.
+</ResponseField>
+
+<ResponseField name="emailrecovery" type="string | null">
+  A partially obfuscated recovery email address returned by the service during the check (e.g., `ex****e@gmail.com`). Present only when the service voluntarily includes this in its response. `null` when the service does not provide it.
+</ResponseField>
+
+<ResponseField name="phoneNumber" type="string | null">
+  A partially obfuscated recovery phone number returned by the service (e.g., `0*******78`). Present only when the service voluntarily includes this in its response. `null` when not available.
+</ResponseField>
+
+<ResponseField name="others" type="object | null">
+  A free-form object containing any additional service-specific data the module was able to extract. Examples include `FullName` and `Date, time of the creation`. `null` when the module does not extract any extra data for this service.
+</ResponseField>
+
+## CLI color codes
+
+When results are displayed in the terminal, each line is prefixed with a status tag rendered in a specific color:
+
+| Indicator | Color   | Meaning                                                                    |
+|-----------|---------|----------------------------------------------------------------------------|
+| `[+]`     | Green   | `exists` is `true` — the email **is** registered on this service.          |
+| `[-]`     | Magenta | `exists` is `false` — the email is **not** registered on this service.     |
+| `[x]`     | Yellow  | `rateLimit` is `true` — the service throttled the request.                 |
+| `[!]`     | Red     | An error occurred in the module (network failure, unexpected response, etc.). |
+
+Passing `--no-color` disables ANSI color codes and prints plain text. Passing `--only-used` hides all lines except `[+]` matches.
+
+## CSV export
+
+Passing the `-C` (or `--csv`) flag writes all result dictionaries to a CSV file in the current working directory. The filename is generated at runtime using the format:
+
+```
+holehe_<unix_timestamp>_<email>_results.csv
+```
+
+To export results, run:
+
+```bash
+holehe target@example.com -C
+```
+
+Every field in the result dictionary becomes a column header, and each module's result occupies one row. holehe prints the filename to stdout after writing the file and then exits.
+
+## Sorting
+
+Before display (and before CSV export), the result list is sorted alphabetically by the `name` field. This means output is always in the same order regardless of which modules finish first during the concurrent scan, making it straightforward to compare runs or diff CSV files across multiple lookups.
+
+<Note>
+  The `emailrecovery` and `phoneNumber` values are **always partially obfuscated by the service itself** — holehe never receives or stores the full values. The masking (e.g., `ex****e@gmail.com` or `0*******78`) is applied by the remote service before the response is sent, so holehe has no way to reveal the complete strings.
+</Note>

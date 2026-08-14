@@ -1,0 +1,153 @@
+---
+title: "Holehe FAQ — Common Questions and Troubleshooting"
+sidebarTitle: "FAQ"
+description: "Answers to the most common questions about Holehe: rate limits, false positives, email privacy, Maltego integration, and contributing modules."
+---
+
+This page answers the most frequently asked questions about using, troubleshooting, and extending Holehe. If your question is not covered here, please open an issue on the [GitHub repository](https://github.com/megadose/holehe).
+
+<AccordionGroup>
+
+<Accordion title="Does Holehe send an email to the target?">
+  No. Holehe only makes HTTP requests to website sign-up, login, or password-recovery endpoints. These flows do not trigger notification emails to the address being checked — the target remains unaware that a lookup was performed.
+
+  This behaviour is [documented and confirmed in GitHub issue #12](https://github.com/megadose/holehe/issues/12). It is one of the core design goals of the tool.
+</Accordion>
+
+<Accordion title="Why do I see many [x] rate-limited results?">
+  Some sites — including Instagram, Google, and Spotify — apply aggressive rate limiting on their sign-up and password-recovery endpoints. When Holehe receives a rate-limit response, it records `rateLimit: true` and prints `[x]` for that site.
+
+  To reduce the number of rate-limited results, try the following:
+
+  1. **Increase the timeout** — pass `-T 20` (or higher) to give slow sites more time to respond: `holehe target@example.com -T 20`
+  2. **Change your IP address** — use a VPN, proxy, or Tor to route requests from a fresh IP.
+  3. **Wait and retry** — many sites lift rate limits after a short cooldown period.
+</Accordion>
+
+<Accordion title="What does a false positive look like?">
+  Holehe reports `exists: true` when the service's API or form response indicates the email address is already taken. If a site changes its API response format, a module may begin reporting all emails as existing — a false positive.
+
+  If you suspect a module is producing false positives:
+
+  - Test against an email address you **know** is not registered on that site.
+  - Search the [GitHub issues](https://github.com/megadose/holehe/issues) to see if others have reported the same behaviour.
+  - Consider opening a new issue or submitting a module fix.
+</Accordion>
+
+<Accordion title="Can I use Holehe programmatically in Python?">
+  Yes. You can import and call individual site modules directly, or use the higher-level helpers from `holehe.core` to run all modules concurrently.
+
+  **Single-module example** (from the README):
+
+  ```python
+  import trio
+  import httpx
+
+  from holehe.modules.social_media.snapchat import snapchat
+
+  async def main():
+      email = "test@gmail.com"
+      out = []
+      client = httpx.AsyncClient()
+
+      await snapchat(email, client, out)
+
+      print(out)
+      await client.aclose()
+
+  trio.run(main)
+  ```
+
+  **All-modules example using the core API:**
+
+  ```python
+  import trio
+  import httpx
+  from holehe.core import import_submodules, get_functions, launch_module
+
+  async def run_all(email):
+      modules = import_submodules("holehe.modules")
+      websites = get_functions(modules)
+      client = httpx.AsyncClient(timeout=10)
+      out = []
+
+      async with trio.open_nursery() as nursery:
+          for website in websites:
+              nursery.start_soon(launch_module, website, email, client, out)
+
+      await client.aclose()
+      return out
+
+  results = trio.run(run_all, "target@example.com")
+  print(results)
+  ```
+
+  See the [Python API guide](/usage/python-api) for a full walkthrough.
+</Accordion>
+
+<Accordion title="How do I integrate Holehe with Maltego?">
+  Use the [holehe-maltego](https://github.com/megadose/holehe-maltego) companion project, which provides Maltego transforms that wrap Holehe checks. Install it separately and follow the setup instructions in its README to register the transforms in your Maltego client.
+</Accordion>
+
+<Accordion title="How do I add a new website?">
+  Implement the async module interface in `holehe/modules/<category>/yoursite.py`. Each module must expose a single async function that accepts `(email, client, out)` and appends a result dictionary to `out`.
+
+  The required dictionary keys are:
+
+  ```json
+  {
+    "name": "yoursite",
+    "domain": "yoursite.com",
+    "rateLimit": false,
+    "exists": true,
+    "emailrecovery": null,
+    "phoneNumber": null,
+    "others": null
+  }
+  ```
+
+  See the [module writing guide](/modules/writing-a-module) for a step-by-step tutorial and a copy-paste template.
+</Accordion>
+
+<Accordion title="What Python version does Holehe require?">
+  Holehe requires **Python 3.7 or later**. It depends on `trio` for structured concurrency and `httpx` for async HTTP, both of which require Python 3.7+.
+
+  The official Docker image uses Python 3.11. To run Holehe in Docker:
+
+  ```bash
+  docker build . -t my-holehe-image
+  docker run my-holehe-image holehe test@gmail.com
+  ```
+</Accordion>
+
+<Accordion title="How do I update Holehe to the latest version?">
+  Install the latest release from PyPI:
+
+  ```bash
+  pip3 install --upgrade holehe
+  ```
+
+  Holehe also performs an automatic version check on every run by querying the PyPI JSON API (`https://pypi.org/pypi/holehe/json`). If a newer version is available, it triggers an upgrade automatically and exits, prompting you to restart.
+</Accordion>
+
+<Accordion title="Can I export results to a file?">
+  Yes. Pass the `-C` or `--csv` flag to write a timestamped CSV file containing all results:
+
+  ```bash
+  holehe target@example.com -C
+  ```
+
+  The output file is named `holehe_<timestamp>_<email>_results.csv` and is written to the current working directory. See [Output Format](/usage/output-format) for details on the CSV schema.
+</Accordion>
+
+<Accordion title="Why does Holehe clear the terminal on each run?">
+  By default, Holehe clears the terminal before printing results using the ANSI escape sequence `\033[H\033[J`. This keeps the output clean and easy to read.
+
+  To disable this behaviour and preserve your terminal history, pass the `--no-clear` flag:
+
+  ```bash
+  holehe target@example.com --no-clear
+  ```
+</Accordion>
+
+</AccordionGroup>

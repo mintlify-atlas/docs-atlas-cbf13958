@@ -1,0 +1,98 @@
+---
+title: "Install Holehe on Linux, macOS, or Windows"
+sidebarTitle: "Installation"
+description: "Install Holehe via PyPI, clone from GitHub, or run it in Docker. Requires Python 3.7+ and pip3."
+---
+
+Holehe requires Python 3.7 or later and is distributed as a standard Python package. The recommended installation method is PyPI using `pip3`, which resolves and installs all dependencies automatically in a single command. If you prefer to work from the latest source, you can clone the GitHub repository and install it manually. For a fully isolated, dependency-free environment, a Docker image can be built and run without touching your local Python setup.
+
+<Tip>
+  It is best practice to install Holehe inside a virtual environment to avoid dependency conflicts with other projects:
+
+  ```bash
+  python3 -m venv venv
+  source venv/bin/activate
+  ```
+
+  On Windows, activate the environment with `venv\Scripts\activate` instead.
+</Tip>
+
+## Installation methods
+
+<Tabs>
+  <Tab title="PyPI">
+    Install the latest stable release of Holehe directly from the Python Package Index:
+
+    ```bash
+    pip3 install holehe
+    ```
+
+    This single command installs Holehe and all of its required dependencies: `termcolor`, `bs4`, `httpx`, `trio`, `tqdm`, and `colorama`. No additional steps are needed.
+  </Tab>
+  <Tab title="GitHub">
+    Clone the repository and install from source to get the most recent development code:
+
+    <Steps>
+      <Step title="Clone the repository">
+        ```bash
+        git clone https://github.com/megadose/holehe.git
+        ```
+      </Step>
+      <Step title="Move into the project directory">
+        ```bash
+        cd holehe/
+        ```
+      </Step>
+      <Step title="Install via setup.py">
+        ```bash
+        python3 setup.py install
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Docker">
+    Build a self-contained Docker image from the included `Dockerfile`, which uses the `python:3.11-slim-bullseye` base image:
+
+    <Steps>
+      <Step title="Build the image">
+        ```bash
+        docker build . -t my-holehe-image
+        ```
+      </Step>
+      <Step title="Run a lookup">
+        ```bash
+        docker run my-holehe-image holehe test@gmail.com
+        ```
+
+        Replace `test@gmail.com` with any email address you want to investigate. The container runs Holehe and prints the results, then exits.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Verify installation
+
+Once installation is complete, confirm that Holehe is available on your `PATH` by running either of these commands:
+
+```bash
+holehe --help
+```
+
+```bash
+holehe test@gmail.com
+```
+
+If you see the CLI help text or a list of results, the installation was successful.
+
+## Dependencies
+
+Holehe depends on the following Python packages, all of which are installed automatically via PyPI or `setup.py`:
+
+| Package | Description |
+|---|---|
+| `termcolor` | Adds ANSI color codes to terminal output so results are highlighted in green, magenta, yellow, and red. |
+| `bs4` (BeautifulSoup4) | HTML/XML parsing library used by some modules to extract data from service response pages. |
+| `httpx` | Modern async-capable HTTP client used to make all web requests concurrently. |
+| `trio` | Structured concurrency library that powers Holehe's async nursery, enabling parallel module execution. |
+| `tqdm` | Displays an animated progress bar in the terminal while modules are running. |
+| `colorama` | Cross-platform support for ANSI color escape codes, ensuring colored output works correctly on Windows. |

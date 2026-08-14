@@ -1,0 +1,123 @@
+---
+title: "Embed Holehe in Python Scripts and OSINT Pipelines"
+sidebarTitle: "Python API"
+description: "Use Holehe as an async Python library. Import individual modules or run all 120+ checks programmatically using trio and httpx."
+---
+
+Holehe can be imported as a Python library for embedding in custom scripts, automation tools, or OSINT pipelines. All modules are async coroutines built on top of `trio` and `httpx`. You do not need to call the CLI — every check that the `holehe` command runs is available as a regular importable Python function that you can call, compose, and filter programmatically.
+
+## Module interface
+
+Every Holehe module exposes a single async function that shares the same signature:
+
+```python
+async def module_name(email: str, client: httpx.AsyncClient, out: list) -> None:
+    ...
+```
+
+| Parameter | Type                    | Description                                                                                  |
+|-----------|-------------------------|----------------------------------------------------------------------------------------------|
+| `email`   | `str`                   | The email address to look up.                                                                |
+| `client`  | `httpx.AsyncClient`     | A shared async HTTP client. Reusing one client across modules improves connection pooling.   |
+| `out`     | `list`                  | A mutable list. The module appends exactly one result dictionary to this list and returns `None`. |
+
+The function always returns `None`. Side effects are communicated exclusively through `out`.
+
+## Running a single module
+
+The simplest way to use Holehe programmatically is to import one module directly and run it inside a `trio` event loop:
+
+```python
+import trio
+import httpx
+from holehe.modules.social_media.twitter import twitter
+
+async def main():
+    email = "test@example.com"
+    out = []
+    async with httpx.AsyncClient() as client:
+        await twitter(email, client, out)
+    print(out)
+
+trio.run(main)
+```
+
+After `trio.run(main)` returns, `out` contains one dictionary with the result for Twitter. See [Output Format](/usage/output-format) for the full field reference.
+
+## Running all modules
+
+To replicate the full CLI sweep in Python, use the `import_submodules` and `get_functions` helpers from `holehe.core`, then launch every module concurrently inside a `trio` nursery:
+
+```python
+import trio
+import httpx
+from holehe.core import import_submodules, get_functions, launch_module
+
+async def main():
+    email = "target@example.com"
+    modules = import_submodules("holehe.modules")
+    websites = get_functions(modules)
+    out = []
+
+    async with httpx.AsyncClient(timeout=10) as client:
+        async with trio.open_nursery() as nursery:
+            for website in websites:
+                nursery.start_soon(launch_module, website, email, client, out)
+
+    for result in sorted(out, key=lambda x: x["name"]):
+        if result["exists"]:
+            print(f"[+] {result['domain']}")
+
+trio.run(main)
+```
+
+`import_submodules` walks the `holehe.modules` package and returns a dict of every loaded module. `get_functions` extracts the callable from each module. The nursery starts all coroutines concurrently — holehe does not run them sequentially — so the total wall-clock time is roughly the slowest single request rather than the sum of all requests.
+
+## Filtering modules
+
+Pass an object with a `nopasswordrecovery` attribute to `get_functions` to skip the four password-recovery modules (`adobe`, `mail_ru`, `odnoklassniki`, `samsung`):
+
+```python
+class Args:
+    nopasswordrecovery = True
+
+websites = get_functions(modules, Args())
+```
+
+When `nopasswordrecovery` is `True`, `get_functions` checks each module's source path and omits the four password-recovery modules from the returned list. Any object with that attribute works — you do not need to use `argparse.Namespace`.
+
+## Error handling
+
+`launch_module` wraps each module call in a `try/except`. If a module raises an unhandled exception (network failure, unexpected HTML structure, etc.), `launch_module` catches it and appends a standardized error dictionary to `out` instead of propagating the exception:
+
+```json
+{
+  "name": "modulename",
+  "domain": "example.com",
+  "rateLimit": false,
+  "error": true,
+  "exists": false,
+  "emailrecovery": null,
+  "phoneNumber": null,
+  "others": null
+}
+```
+
+You can detect these entries in your pipeline by checking `result.get("error") == True`. The `exists` field is always `false` in error results.
+
+## Validating email format
+
+Before passing an address to any module, validate it with `is_email` from `holehe.core`. The function uses a regex match against the pattern `\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b` and returns a boolean:
+
+```python
+from holehe.core import is_email
+
+print(is_email("user@example.com"))  # True
+print(is_email("notanemail"))         # False
+```
+
+Passing a non-email string to a module will not raise an exception, but every module will silently produce incorrect results. Always validate the input before launching any checks.
+
+<Tip>
+  Set a sensible `timeout` on your `httpx.AsyncClient`. The default in the holehe CLI is **10 seconds** per request. For programmatic use, passing `timeout=10` explicitly (as shown in the examples above) prevents `httpx` from waiting indefinitely on unresponsive services and keeps your pipeline from stalling.
+</Tip>

@@ -1,0 +1,77 @@
+{
+  "projectType": "cli-tool",
+  "projectName": "Holehe",
+  "projectDescription": "An OSINT tool that checks whether an email address is registered across 120+ websites and social networks, using registration and password-recovery flows to retrieve account information without alerting the target.",
+  "theme": "luma",
+  "primaryColor": "#6c6c6c",
+  "lightColor": "#050504",
+  "darkColor": "#d7d3ce",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Usage",
+            "pages": [
+              "usage/cli",
+              "usage/python-api",
+              "usage/output-format",
+              "usage/docker"
+            ]
+          },
+          {
+            "group": "Modules",
+            "pages": [
+              "modules/overview",
+              "modules/writing-a-module"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/core-api",
+              "reference/module-list",
+              "reference/faq"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Checks 120+ websites and social networks for email registration",
+    "Does not alert the target email address",
+    "Retrieves partial recovery email and phone number when available",
+    "Async execution via trio + httpx for fast parallel checks",
+    "CLI usage with color-coded output and CSV export",
+    "Embeddable Python library for scripting and OSINT pipelines",
+    "Maltego transform integration (holehe-maltego)",
+    "Docker support for isolated execution"
+  ],
+  "publicApiSurface": [
+    "holehe <email> (CLI command)",
+    "--only-used flag",
+    "--no-color flag",
+    "--no-clear flag",
+    "-NP / --no-password-recovery flag",
+    "-C / --csv flag",
+    "-T / --timeout flag",
+    "async module(email, client, out) — per-module coroutine signature",
+    "import_submodules(package) — load all holehe modules",
+    "get_functions(modules, args) — convert modules to callable list",
+    "launch_module(module, email, client, out) — run a single module safely",
+    "is_email(email) — validate email format",
+    "maincore() — async CLI entry point",
+    "main() — sync CLI entry point (trio.run wrapper)",
+    "TrioProgress — trio instrument for tqdm progress display"
+  ]
+}

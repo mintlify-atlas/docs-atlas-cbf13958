@@ -1,0 +1,82 @@
+---
+title: "Holehe CLI — Commands, Flags, and Examples"
+sidebarTitle: "CLI"
+description: "Complete reference for the holehe command-line interface. Covers all flags, default values, and real terminal usage examples."
+---
+
+The `holehe` command-line tool checks whether an email address is registered across 120+ websites. After installing with `pip3 install holehe`, the entry point is simply `holehe` followed by the target email address. Every module runs concurrently via `trio`, so the full sweep completes quickly and results are displayed in your terminal as soon as all checks finish.
+
+## Basic usage
+
+```bash
+holehe target@example.com
+```
+
+## All flags
+
+<ParamField query="--only-used" type="boolean" default="false">
+  Display only the sites where the email **is** registered. Suppresses all `[-]` (not found), `[x]` (rate limited), and `[!]` (error) lines, making it easier to focus on positive matches in large result sets.
+</ParamField>
+
+<ParamField query="--no-color" type="boolean" default="false">
+  Disable colored terminal output. Useful when piping results to a file or another command that does not handle ANSI escape codes.
+</ParamField>
+
+<ParamField query="--no-clear" type="boolean" default="false">
+  Prevent holehe from clearing the terminal before displaying results. By default, holehe clears the screen and re-draws the output table when finished. Pass this flag to keep your scroll-back buffer intact.
+</ParamField>
+
+<ParamField query="-NP / --no-password-recovery" type="boolean" default="false">
+  Skip modules that rely on the password-recovery method. This specifically excludes the **adobe**, **mail\_ru**, **odnoklassniki**, and **samsung** modules, which trigger a password-reset flow to detect account existence.
+</ParamField>
+
+<ParamField query="-C / --csv" type="boolean" default="false">
+  Export all results to a timestamped CSV file in the current working directory. The filename follows the pattern `holehe_<timestamp>_<email>_results.csv`. Every result dictionary field becomes a CSV column.
+</ParamField>
+
+<ParamField query="-T / --timeout" type="integer" default="10">
+  Maximum timeout in seconds for each HTTP request. Increase this value on slow connections to reduce false rate-limit reports. Decrease it to speed up the overall scan when network latency is low.
+</ParamField>
+
+## Examples
+
+<CodeGroup>
+
+```bash Basic lookup
+holehe target@example.com
+```
+
+```bash Show only registered accounts
+holehe target@example.com --only-used
+```
+
+```bash Export results to CSV
+holehe target@example.com -C
+```
+
+```bash No color, no clear, with custom timeout
+holehe target@example.com --no-color --no-clear -T 15
+```
+
+```bash Skip password-recovery checks
+holehe target@example.com -NP
+```
+
+</CodeGroup>
+
+## Output indicators
+
+Holehe prefixes every line with a color-coded tag that indicates the result status for that site:
+
+| Indicator | Color   | Meaning                                                  |
+|-----------|---------|----------------------------------------------------------|
+| `[+]`     | Green   | The email **is** registered on this service.             |
+| `[-]`     | Magenta | The email is **not** registered on this service.         |
+| `[x]`     | Yellow  | The request was **rate limited** by the service.         |
+| `[!]`     | Red     | A **module error** occurred (network failure, parsing issue, etc.). |
+
+When `--only-used` is active, only `[+]` lines are shown. When `--no-color` is active, all lines are printed in the default terminal color without ANSI codes.
+
+<Note>
+  If you see many `[x]` rate-limit results, the target service is throttling your IP. Try running holehe from a different network or VPN exit node, or increase the per-request timeout with `-T` (e.g., `-T 20`) to give slow responses more time to complete before holehe gives up.
+</Note>
