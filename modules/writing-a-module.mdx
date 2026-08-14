@@ -1,5 +1,5 @@
 ---
-title: "Write a Custom Holehe Module for Any Website"
+title: "Writing a Holehe Module: Interface, Output, and Setup"
 sidebarTitle: "Write a Module"
 description: "Add support for a new website in Holehe by implementing the standard async module interface. Covers request patterns, output schema, and registration."
 ---
@@ -11,7 +11,7 @@ Holehe modules are async Python coroutines that follow a standard interface. Eac
 Every module is a single `async def` coroutine with the following signature:
 
 ```python
-async def site_name(email: str, client: httpx.AsyncClient, out: list) -> None:
+async def site_name(email, client, out):
     ...
 ```
 
@@ -73,7 +73,7 @@ The register method is the most common pattern. The module posts the email to th
 
 ```python
 from holehe.core import *
-from holehe.localuseragent import ua
+from holehe.localuseragent import *
 
 async def examplesite(email, client, out):
     name = "examplesite"
@@ -121,15 +121,15 @@ The `try/except` block is the standard guard for rate-limit and parse errors. An
 Many sites block requests with missing or bot-like `User-Agent` headers. The `holehe.localuseragent` module provides a `ua` dict containing lists of real browser user-agent strings under `ua["browsers"]["chrome"]` and `ua["browsers"]["firefox"]`. Picking one at random for each request reduces the chance of fingerprinting.
 
 ```python
-import random
-from holehe.localuseragent import ua
+from holehe.core import *
+from holehe.localuseragent import *
 
 headers = {
     "User-Agent": random.choice(ua["browsers"]["chrome"])
 }
 ```
 
-Both `chrome` and `firefox` lists are available. Real modules like `instagram.py` use Chrome while `snapchat.py` and `google.py` use Firefox — choose whichever looks more natural for the target site.
+Both `chrome` and `firefox` lists are available. Real modules like `instagram.py` use Chrome while `snapchat.py` uses Firefox — choose whichever looks more natural for the target site.
 
 ## Placing your module
 

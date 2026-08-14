@@ -1,7 +1,7 @@
 ---
-title: "Run Holehe in Docker for Isolated Execution"
+title: "Run Holehe in Docker for Clean, Isolated Execution"
 sidebarTitle: "Docker"
-description: "Build and run Holehe inside a Docker container using the official Dockerfile. Ideal for isolated environments and CI pipelines."
+description: "Build and run Holehe inside a Docker container using the official Dockerfile. Ideal for isolated environments, shared machines, and CI pipelines."
 ---
 
 Holehe ships a Dockerfile based on `python:3.11-slim-bullseye`. Running Holehe in Docker ensures a clean, isolated environment without touching your system Python installation or any globally installed packages. This is especially useful on shared machines, in CI pipelines, or whenever you want a reproducible, dependency-isolated OSINT environment.
@@ -23,7 +23,7 @@ During the build, Docker copies the entire repository into `/opt/holehe` inside 
     Run a standard email check against all 120+ modules:
 
     ```bash
-    docker run my-holehe-image holehe target@example.com
+    docker run my-holehe-image holehe test@gmail.com
     ```
 
     All results are printed to stdout and the container exits when the scan completes.
@@ -33,7 +33,7 @@ During the build, Docker copies the entire repository into `/opt/holehe` inside 
     Any flag supported by the `holehe` CLI works inside Docker. For example, to show only registered accounts:
 
     ```bash
-    docker run my-holehe-image holehe target@example.com --only-used
+    docker run my-holehe-image holehe test@gmail.com --only-used
     ```
 
     You can combine flags exactly as you would in a local installation (e.g., `--no-color`, `-NP`, `-T 20`).
@@ -43,7 +43,7 @@ During the build, Docker copies the entire repository into `/opt/holehe` inside 
     The `-C` flag writes the CSV to the **current working directory inside the container** (`/opt/holehe`). To access that file from your host, mount a host directory into the container:
 
     ```bash
-    docker run -v $(pwd)/results:/opt/holehe my-holehe-image holehe target@example.com -C
+    docker run -v $(pwd)/results:/opt/holehe my-holehe-image holehe test@gmail.com -C
     ```
 
     This mounts `./results` on the host to `/opt/holehe` inside the container. The CSV file (`holehe_<timestamp>_<email>_results.csv`) will appear in your local `results/` directory when the scan finishes.

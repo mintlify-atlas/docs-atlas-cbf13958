@@ -1,7 +1,7 @@
 ---
-title: "Holehe CLI — Commands, Flags, and Examples"
+title: "Holehe CLI Reference: Flags, Defaults, and Examples"
 sidebarTitle: "CLI"
-description: "Complete reference for the holehe command-line interface. Covers all flags, default values, and real terminal usage examples."
+description: "Complete reference for the holehe command-line interface: all flags, default values, the email argument, and real terminal usage examples."
 ---
 
 The `holehe` command-line tool checks whether an email address is registered across 120+ websites. After installing with `pip3 install holehe`, the entry point is simply `holehe` followed by the target email address. Every module runs concurrently via `trio`, so the full sweep completes quickly and results are displayed in your terminal as soon as all checks finish.
@@ -12,7 +12,11 @@ The `holehe` command-line tool checks whether an email address is registered acr
 holehe target@example.com
 ```
 
-## All flags
+## Arguments and flags
+
+<ParamField query="email" type="string" required>
+  One or more email addresses to check, supplied as positional arguments. When multiple values are provided, only the **first** address is used — holehe takes `args.email[0]` from the parsed `nargs='+'` list. Example: `holehe target@example.com`.
+</ParamField>
 
 <ParamField query="--only-used" type="boolean" default="false">
   Display only the sites where the email **is** registered. Suppresses all `[-]` (not found), `[x]` (rate limited), and `[!]` (error) lines, making it easier to focus on positive matches in large result sets.

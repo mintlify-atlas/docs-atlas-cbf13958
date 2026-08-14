@@ -1,7 +1,7 @@
 ---
-title: "Holehe Core API — Python Functions and Classes"
+title: "Holehe Core API — Functions, Classes, and Constants"
 sidebarTitle: "Core API"
-description: "Complete reference for holehe.core public functions: import_submodules, get_functions, launch_module, is_email, main, maincore, and TrioProgress."
+description: "Reference for all holehe.core public functions and the TrioProgress class: signatures, parameters, return values, and behavior for each."
 ---
 
 The `holehe.core` module provides the public Python API for programmatic use. Import these functions to load modules, run checks, validate emails, and integrate with the trio async runtime. All network I/O is performed asynchronously via `httpx.AsyncClient` and scheduled through a `trio` nursery, making the full 120+ site sweep complete in seconds.
@@ -48,10 +48,127 @@ Extracts the async check callable from each loaded module object and returns the
 
 ---
 
+## `check_update`
+
+```python
+def check_update() -> None
+```
+
+Checks PyPI for a newer version of Holehe and automatically upgrades if one is available. The function sends a GET request to `https://pypi.org/pypi/holehe/json`, compares the returned `info.version` against the local `__version__` constant, and — if they differ — runs the appropriate upgrade command and then exits with a prompt to restart.
+
+On non-Windows systems the upgrade command is `pip3 install --upgrade holehe`; on Windows (`os.name == 'nt'`) it uses `pip install --upgrade holehe`. The subprocess is launched via `Popen` and `communicate()` to completion before the exit call.
+
+This function is called unconditionally at the start of `maincore`, before argument parsing completes.
+
+---
+
+## `credit`
+
+```python
+def credit() -> None
+```
+
+Prints the author's contact and donation information to stdout. The output is:
+
+```
+Twitter : @palenath
+Github : https://github.com/megadose/holehe
+For BTC Donations : 1FHDM49QfZX6pJmhjLE5tB2K6CaTLMZpXZ
+```
+
+`credit()` is called twice inside `maincore`: once immediately after argument parsing and once after `print_result` has rendered the results.
+
+---
+
+## `is_email`
+
+```python
+def is_email(email: str) -> bool
+```
+
+Validates whether a string is a properly formatted email address by applying `re.fullmatch` against the `EMAIL_FORMAT` regex pattern. This is a synchronous, pure-Python check — no network request is made.
+
+<ParamField path="email" type="str" required>
+  The string to test.
+</ParamField>
+
+**Returns:** `bool` — `True` if `email` matches the `EMAIL_FORMAT` pattern; `False` otherwise.
+
+---
+
+## `print_result`
+
+```python
+def print_result(data, args, email, start_time, websites) -> None
+```
+
+Renders the color-coded result table to the terminal after all modules have completed. It clears the screen (unless `args.noclear` is `True`), prints a header box containing the target email, and then iterates over `data` printing each result with a color and prefix that indicates its status.
+
+| Prefix | Color | Meaning |
+|--------|-------|---------|
+| `[+]` | green | Email is registered on this site |
+| `[-]` | magenta | Email is not registered |
+| `[x]` | yellow | Rate-limited — result unknown |
+| `[!]` | red | Module encountered an error |
+
+When `args.onlyused` is `True`, only `[+]` (exists) entries are printed. When `args.nocolor` is `True`, ANSI color codes are suppressed. At the end, a summary line reports the total number of sites checked and elapsed time.
+
+<ParamField path="data" type="list" required>
+  The sorted list of result dictionaries populated by `launch_module` tasks.
+</ParamField>
+
+<ParamField path="args" type="object" required>
+  The parsed argument namespace from `argparse`, providing `nocolor`, `noclear`, and `onlyused` flags.
+</ParamField>
+
+<ParamField path="email" type="str" required>
+  The target email address, displayed in the header box.
+</ParamField>
+
+<ParamField path="start_time" type="float" required>
+  A `time.time()` timestamp captured before the trio nursery opened, used to compute elapsed seconds.
+</ParamField>
+
+<ParamField path="websites" type="list" required>
+  The list of module callables originally returned by `get_functions`, used to report the total site count.
+</ParamField>
+
+---
+
+## `export_csv`
+
+```python
+def export_csv(data, args, email) -> None
+```
+
+Writes all results to a CSV file when `args.csvoutput` is `True` (i.e., when `--csv` / `-C` was passed on the CLI). The file is created in the current working directory using Python's `csv.DictWriter`, which writes a header row followed by one row per result dictionary. After writing, the function calls `exit()` with a message indicating the filename.
+
+The output filename follows this format:
+
+```
+holehe_<unix_timestamp>_<email>_results.csv
+```
+
+where `<unix_timestamp>` is `round(datetime.timestamp(datetime.now()))`.
+
+<ParamField path="data" type="list" required>
+  The list of result dictionaries to write. The CSV columns are derived from `data[0].keys()`.
+</ParamField>
+
+<ParamField path="args" type="object" required>
+  The parsed argument namespace. The function is a no-op when `args.csvoutput` is `False`.
+</ParamField>
+
+<ParamField path="email" type="str" required>
+  The target email address, embedded in the output filename.
+</ParamField>
+
+---
+
 ## `launch_module`
 
 ```python
-async def launch_module(module, email: str, client: httpx.AsyncClient, out: list) -> None
+async def launch_module(module, email, client, out) -> None
 ```
 
 Wraps a single module coroutine in a `try/except` block. If the module raises any unhandled exception, `launch_module` catches it and appends a structured error dictionary to `out`, allowing the surrounding trio nursery to continue running the remaining modules uninterrupted.
@@ -80,19 +197,24 @@ Wraps a single module coroutine in a `try/except` block. If the module raises an
 
 ---
 
-## `is_email`
+## `maincore`
 
 ```python
-def is_email(email: str) -> bool
+async def maincore() -> None
 ```
 
-Validates whether a string is a properly formatted email address by applying `re.fullmatch` against the `EMAIL_FORMAT` regex pattern. This is a synchronous, pure-Python check — no network request is made.
+Full async implementation of the Holehe CLI. Executed by `trio.run` from `main`. The function performs the following steps in order:
 
-<ParamField path="email" type="str" required>
-  The string to test.
-</ParamField>
-
-**Returns:** `bool` — `True` if `email` matches the `EMAIL_FORMAT` pattern; `False` otherwise.
+1. **Argument parsing** — builds an `ArgumentParser` and registers all CLI flags.
+2. **Update check** — calls `check_update()` to query PyPI and auto-upgrade if a newer version exists.
+3. **Args + credit** — calls `parser.parse_args()` then `credit()` to print author info.
+4. **Email validation** — calls `is_email`; exits with a usage message if the input is invalid.
+5. **Module loading** — calls `import_submodules("holehe.modules")` then `get_functions(modules, args)`.
+6. **Concurrent execution** — opens a `trio` nursery, registers a `TrioProgress` instrument, and starts one `launch_module` task per website.
+7. **Result sorting** — sorts the `out` list alphabetically by `name`.
+8. **Client teardown** — calls `await client.aclose()`.
+9. **Output** — calls `print_result` to render the coloured terminal table, then calls `credit()` a second time.
+10. **CSV export** — calls `export_csv` if `--csv` was passed.
 
 ---
 
@@ -109,26 +231,6 @@ entry_points = {'console_scripts': ['holehe = holehe.core:main']}
 ```
 
 Calling `holehe` from the terminal invokes this function directly.
-
----
-
-## `maincore`
-
-```python
-async def maincore() -> None
-```
-
-Full async implementation of the Holehe CLI. Executed by `trio.run` from `main`. The function performs the following steps in order:
-
-1. **Argument parsing** — builds an `ArgumentParser` and processes CLI flags.
-2. **Update check** — calls `check_update()` to query PyPI and auto-upgrade if a newer version exists.
-3. **Email validation** — calls `is_email`; exits with a usage message if the input is invalid.
-4. **Module loading** — calls `import_submodules("holehe.modules")` then `get_functions(modules, args)`.
-5. **Concurrent execution** — opens a `trio` nursery, registers a `TrioProgress` instrument, and starts one `launch_module` task per website.
-6. **Result sorting** — sorts the `out` list alphabetically by `name`.
-7. **Client teardown** — calls `await client.aclose()`.
-8. **Output** — calls `print_result` to render the coloured terminal table.
-9. **CSV export** — calls `export_csv` if `--csv` was passed.
 
 ---
 

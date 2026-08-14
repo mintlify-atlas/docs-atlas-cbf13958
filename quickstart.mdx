@@ -1,7 +1,7 @@
 ---
-title: "Get Started with Holehe in 5 Minutes"
+title: "Holehe Quickstart: Run Your First Email Lookup in Minutes"
 sidebarTitle: "Quickstart"
-description: "Run your first Holehe email lookup from the CLI or embed it in a Python script using the async module API."
+description: "Run your first Holehe email lookup from the CLI in one command, or embed the async Python module API into your own scripts using trio and httpx."
 ---
 
 After installing Holehe, you can check any email address from the command line or use the Python library API to integrate lookups into your own scripts and tools. The CLI is the fastest way to get a result, while the Python API gives you full programmatic control over which modules run, how results are processed, and how the async client is managed.
@@ -53,6 +53,7 @@ import trio
 import httpx
 
 from holehe.modules.social_media.snapchat import snapchat
+
 
 async def main():
     email = "test@gmail.com"
